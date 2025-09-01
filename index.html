@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>割合割り振りタイマー（Responsive: PC + Mobile）</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#181b22; --ink:#e8eaf1; --muted:#9aa1af; --line:#232734;
+    --accent:#5b8cff; --accent2:#10b981; --danger:#ef4444; --warn:#f59e0b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{height:100%}
+  body{
+    margin:0; background:linear-gradient(180deg,#0f1115 0%, #0f1115 40%, #121521 100%);
+    color:var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Hiragino Sans", "Noto Sans", "Noto Sans JP", sans-serif;
+  }
+  .wrap{max-width:1100px; margin:0 auto; padding:24px 24px calc(24px + env(safe-area-inset-bottom));}
+  header{display:flex; gap:12px; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; margin-bottom:16px}
+  h1{margin:0; font-size:18px; color:var(--muted); letter-spacing:.02em; font-weight:600}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px; margin:12px 0}
+  label{font-size:12px; color:var(--muted); display:block; margin:0 0 6px}
+  input[type="number"], input[type="text"], select{
+    width:100%; background:#0b0d12; color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:12px; font-size:14px;
+  }
+  button{border:0; border-radius:12px; padding:12px 14px; font-size:14px; cursor:pointer}
+  .primary{background:var(--accent); color:white}
+  .ghost{background:#0b0d12; color:var(--ink); border:1px solid var(--line)}
+  .ok{background:var(--accent2); color:white}
+  .danger{background:var(--danger); color:white}
+  .muted{color:var(--muted)}
+  .grid{display:grid; gap:12px}
+  @media(min-width:900px){ .grid-3{grid-template-columns:1fr 1fr 1.2fr} }
+
+  /* Display */
+  .display{display:grid; gap:12px; grid-template-columns:1fr; align-items:stretch}
+  @media(min-width:900px){ .display{grid-template-columns: 1.3fr 1fr;} }
+  .hero{
+    background:#0b0d12; border:1px solid var(--line); border-radius:18px; padding:18px 20px;
+    display:flex; flex-direction:column; justify-content:center;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.02);
+    text-align:left;
+  }
+  @media(max-width:899px){ .hero{align-items:center; text-align:center;} }
+  .hero .label{font-size:13px; color:var(--muted); letter-spacing:.08em; text-transform:uppercase}
+  .time{
+    font-variant-numeric: tabular-nums; letter-spacing:.02em;
+    font-size: clamp(56px, 8.5vw, 120px);
+    line-height:1; font-weight:800; margin-top:6px
+  }
+  @media(max-width:899px){
+    .time{ font-size: clamp(56px, 16vw, 128px); }
+  }
+  .subinfo{display:flex; gap:16px; flex-wrap:wrap; margin-top:10px}
+  @media(max-width:899px){ .subinfo{justify-content:center; gap:8px;} }
+  .pill{border:1px solid var(--line); border-radius:999px; padding:6px 10px; background:#0f1218; font-size:12px; color:var(--muted)}
+  .next{
+    display:flex; flex-direction:column; justify-content:center;
+    background:linear-gradient(180deg,#10131c 0%, #0c1018 100%);
+    border:1px solid var(--line); border-radius:18px; padding:16px 20px; text-align:left;
+  }
+  @media(max-width:899px){ .next{ align-items:center; text-align:center; } }
+  .next .title{font-size:13px; color:var(--muted); letter-spacing:.06em}
+  .next .name{font-size: clamp(22px, 2.6vw, 30px); font-weight:800; line-height:1.2; margin-top:4px}
+  @media(max-width:899px){ .next .name{ font-size: clamp(20px, 5.2vw, 28px);} }
+  .next .nxttime{font-variant-numeric:tabular-nums; font-size: clamp(18px, 2vw, 24px); color:#cdd2de; margin-top:2px}
+  @media(max-width:899px){ .next .nxttime{ font-size: clamp(16px, 4.5vw, 22px);} }
+
+  /* Progress */
+  .bar{height:14px; background:#0b0d12; border:1px solid var(--line); border-radius:999px; overflow:hidden}
+  .bar>div{height:100%; width:0%; background:linear-gradient(90deg,var(--accent),#8bc4ff); transition:width .25s linear}
+
+  /* Segments table */
+  table{width:100%; border-collapse:collapse}
+  th, td{padding:10px 8px; border-bottom:1px solid var(--line); font-size:14px}
+  th{text-align:left; color:var(--muted); font-weight:600}
+  td.right{text-align:right}
+  tr.now{background:rgba(91,140,255,.06)}
+  .seg-row{display:grid; grid-template-columns: 1.6fr 0.7fr 0.8fr 40px; gap:10px; margin:6px 0}
+  .seg-row button{height:42px;}
+  @media(max-width:899px){ .seg-row{grid-template-columns: 1fr 0.7fr 0.8fr 42px; gap:8px;} .seg-row button{height:44px;} }
+
+  .controls{display:flex; gap:8px; flex-wrap:wrap}
+  .kpi{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+
+  /* Responsive control dock: hidden on desktop, sticky on mobile */
+  .dock{
+    position:fixed; left:0; right:0; bottom:0;
+    padding:10px max(16px, env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right));
+    background:rgba(14,16,24,.9); backdrop-filter: blur(10px);
+    border-top:1px solid var(--line);
+    display:none; gap:8px; justify-content:center; z-index:999;
+  }
+  @media(max-width:899px){ .dock{ display:flex; } }
+  .dock button{flex:1 1 auto; min-width:0; font-weight:700}
+  .dock .primary{flex:1.4 1 auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>割合割り振りタイマー（Responsive）</h1>
+    <div class="muted">Space: 開始/停止・N: 次・P: 前（PC/外付けKB）</div>
+  </header>
+
+  <!-- Display -->
+  <div class="display">
+    <div class="hero">
+      <div class="label">残り時間</div>
+      <div class="time" id="bigRemain">00:00</div>
+      <div class="subinfo">
+        <div class="pill">現在: <span id="nowLabel">—</span></div>
+        <div class="pill">全体残り: <span id="remainAll">—</span></div>
+        <div class="pill">合計: <span id="totalClock">—</span></div>
+      </div>
+    </div>
+    <div class="next">
+      <div class="title">次のタスク</div>
+      <div class="name"><span id="nextName">—</span></div>
+      <div class="nxttime" id="nextTime">—</div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <div class="bar"><div id="bar"></div></div>
+  </div>
+
+  <!-- Settings -->
+  <div class="panel grid grid-3">
+    <div>
+      <label>合計時間（分）</label>
+      <input id="totalMin" type="number" min="1" value="30" />
+    </div>
+    <div>
+      <label>ビープ音</label>
+      <select id="beepSel">
+        <option value="on" selected>オン</option>
+        <option value="off">オフ</option>
+      </select>
+    </div>
+    <div>
+      <label>メモ（任意）</label>
+      <input id="note" type="text" placeholder="例：会議メモ / 役割分担" />
+    </div>
+  </div>
+
+  <div class="panel">
+    <label>カテゴリ（ラベル と 割合 %）</label>
+    <div id="segments"></div>
+    <div class="controls" style="margin-top:6px">
+      <button class="ghost" id="addSegBtn">カテゴリを追加</button>
+      <button class="ghost" id="equalizeBtn">均等化</button>
+      <button class="ghost" id="normalizeBtn">合計を100%に正規化</button>
+      <span class="pill">合計: <span id="sumPct">—</span>%</span>
+      <span id="sumWarn" style="color:var(--warn); display:none">※ 合計を100%にしてください</span>
+      <span class="muted" id="noteEcho"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <button class="primary" id="startPauseBtn">開始</button>
+      <button class="ghost" id="nextBtn">次へ</button>
+      <button class="ghost" id="prevBtn">前へ</button>
+      <button class="danger" id="resetBtn">リセット</button>
+      <button class="ok" id="calcBtn">時間を再計算</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <table>
+      <thead>
+        <tr><th>区間</th><th class="right">分:秒</th><th class="right">割合</th></tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Sticky mobile dock -->
+<div class="dock">
+  <button class="primary" id="startPauseBtn_m">開始</button>
+  <button class="ghost" id="nextBtn_m">次へ</button>
+  <button class="ghost" id="prevBtn_m">前へ</button>
+  <button class="danger" id="resetBtn_m">リセット</button>
+</div>
+
+<audio id="beepAudio">
+  <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYAAAACAAACAgAA" type="audio/wav">
+</audio>
+
+<script>
+(function(){
+  const $ = (id)=>document.getElementById(id);
+
+  // Elements
+  const totalMin = $('totalMin'), beepSel=$('beepSel'), note=$('note');
+  const sumPct=$('sumPct'), sumWarn=$('sumWarn'), segWrap=$('segments');
+  const startPauseBtn=$('startPauseBtn'), nextBtn=$('nextBtn'), prevBtn=$('prevBtn'), resetBtn=$('resetBtn'), calcBtn=$('calcBtn');
+  const startPauseBtn_m=$('startPauseBtn_m'), nextBtn_m=$('nextBtn_m'), prevBtn_m=$('prevBtn_m'), resetBtn_m=$('resetBtn_m');
+  const equalizeBtn=$('equalizeBtn'), normalizeBtn=$('normalizeBtn'), tableBody=$('tableBody');
+  const nowLabel=$('nowLabel'), remainAll=$('remainAll'), totalClock=$('totalClock'), bar=$('bar'), noteEcho=$('noteEcho');
+  const bigRemain=$('bigRemain'), nextName=$('nextName'), nextTime=$('nextTime');
+  const addSegBtn=$('addSegBtn'), beepAudio=$('beepAudio');
+
+  // State
+  let segments=[]; // {label,pct,seconds}
+  let idx=0, left=0, leftAll=0, totalSec=0;
+  let running=false, tHandle=null;
+
+  // Utils
+  function fmt(sec){ sec=Math.max(0,Math.floor(sec)); const m=Math.floor(sec/60), s=String(sec%60).padStart(2,'0'); return `${m}:${s}`; }
+  function sumPctVal(){ return segments.reduce((a,s)=>a+(+s.pct||0),0); }
+  function updateSumUI(){ const s=sumPctVal(); sumPct.textContent=s; sumWarn.style.display=(s===100?'none':'inline'); }
+  function nextOf(i){ return segments[i+1] ? segments[i+1] : null; }
+
+  function uiSegRow(seg,i){
+    const row=document.createElement('div');
+    row.className='seg-row';
+    row.innerHTML=`
+      <input type="text" data-k="label" value="${seg.label}"/>
+      <input type="number" data-k="pct" min="0" max="100" value="${seg.pct}"/>
+      <input type="text" data-k="mins" value="—" disabled />
+      <button class="ghost" data-k="del">✕</button>
+    `;
+    row.querySelectorAll('input').forEach(inp=>{
+      inp.addEventListener('input', (e)=>{
+        const k=e.target.getAttribute('data-k');
+        if(k==='label') seg.label=e.target.value;
+        if(k==='pct') seg.pct=+e.target.value||0;
+        updateSumUI();
+      });
+    });
+    row.querySelector('[data-k="del"]').addEventListener('click',()=>{
+      segments.splice(i,1); renderSegs(); updateSumUI(); recalc();
+    });
+    return row;
+  }
+  function renderSegs(){
+    segWrap.innerHTML=''; segments.forEach((seg,i)=>segWrap.appendChild(uiSegRow(seg,i)));
+  }
+
+  function recalc(){
+    totalSec=Math.max(1,+totalMin.value||0)*60;
+    const sum=sumPctVal()||1;
+    let secs=segments.map(s=>Math.max(0,Math.round(totalSec*((+s.pct||0)/sum))));
+    let alloc=secs.reduce((a,x)=>a+x,0), diff=totalSec-alloc;
+    if(segments.length>0 && diff!==0) secs[secs.length-1]+=diff;
+    segments.forEach((s,i)=>s.seconds=secs[i]);
+    idx=0; leftAll=totalSec; left=segments[0]?segments[0].seconds:0;
+    render(true);
+  }
+
+  function render(full){
+    // KPIs
+    nowLabel.textContent=segments[idx]?.label??'—';
+    bigRemain.textContent=fmt(left);
+    remainAll.textContent=fmt(leftAll);
+    totalClock.textContent=fmt(totalSec);
+    startPauseBtn.textContent=running?'一時停止 (Space)':'開始 (Space)';
+    startPauseBtn_m.textContent=running?'一時停止':'開始';
+    noteEcho.textContent=note.value?`メモ: ${note.value}`:'';
+
+    // Next
+    const nxt=nextOf(idx);
+    nextName.textContent=nxt? nxt.label : '—';
+    nextTime.textContent=nxt? fmt(nxt.seconds) : '—';
+
+    // Progress
+    const done=segments.slice(0,idx).reduce((a,s)=>a+s.seconds,0)+(segments[idx]?.seconds||0)-left;
+    const all=done+leftAll;
+    const pct=all>0?(done/all)*100:0;
+    bar.style.width=pct+'%';
+
+    // Table (full refresh only when needed)
+    if(full){
+      tableBody.innerHTML='';
+      segments.forEach((s,i)=>{
+        const tr=document.createElement('tr');
+        if(i===idx) tr.classList.add('now');
+        tr.innerHTML=`<td>${s.label}${i===idx?'（進行中）':''}</td>
+                      <td class="right">${fmt(i===idx?left:s.seconds)}</td>
+                      <td class="right">${Math.round((s.seconds/(totalSec||1))*100)}%</td>`;
+        tableBody.appendChild(tr);
+      });
+      const rows=segWrap.querySelectorAll('.seg-row');
+      rows.forEach((row,i)=>{
+        const mins=row.querySelector('input[data-k="mins"]');
+        const sec=segments[i]?.seconds||0;
+        mins.value=`${Math.floor(sec/60)}m ${String(sec%60).padStart(2,'0')}s`;
+      });
+    }
+  }
+
+  function tick(){
+    if(!running) return;
+    if(left>0){
+      left--; leftAll--;
+      bigRemain.textContent=fmt(left);
+      remainAll.textContent=fmt(leftAll);
+      const done=segments.slice(0,idx).reduce((a,s)=>a+s.seconds,0)+(segments[idx]?.seconds||0)-left;
+      const all=done+leftAll; const pct=all>0?(done/all)*100:0;
+      bar.style.width=pct+'%';
+      tHandle=setTimeout(tick,1000);
+    }else{
+      if(beepSel.value==='on'){try{beepAudio.play().catch(()=>{});}catch(e){}}
+      next(true);
+    }
+  }
+
+  function startPause(){ running=!running; if(running) tick(); else clearTimeout(tHandle); render(true); }
+  function next(full){
+    clearTimeout(tHandle);
+    if(idx<segments.length-1){ idx++; left=segments[idx].seconds; }
+    else{ running=false; }
+    render(true);
+    if(running) tick();
+  }
+  function prev(){
+    clearTimeout(tHandle);
+    if(idx>0){ idx--; left=segments[idx].seconds; }
+    render(true);
+    if(running) tick();
+  }
+  function reset(){ clearTimeout(tHandle); running=false; recalc(); }
+
+  // Wire desktop & mobile control buttons
+  startPauseBtn.addEventListener('click', startPause);
+  startPauseBtn_m.addEventListener('click', startPause);
+  nextBtn.addEventListener('click', ()=>next(true));
+  nextBtn_m.addEventListener('click', ()=>next(true));
+  prevBtn.addEventListener('click', prev);
+  prevBtn_m.addEventListener('click', prev);
+  resetBtn.addEventListener('click', reset);
+  resetBtn_m.addEventListener('click', reset);
+
+  // Other events
+  addSegBtn.addEventListener('click',()=>{
+    const labels="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    const used=new Set(segments.map(s=>s.label));
+    const nextL=labels.find(L=>!used.has(L)) || `Part ${segments.length+1}`;
+    segments.push({label:nextL,pct:Math.max(5,Math.round(100/Math.max(1,segments.length+1))),seconds:0});
+    renderSegs(); updateSumUI();
+  });
+  equalizeBtn.addEventListener('click',()=>{
+    if(!segments.length) return;
+    const v=Math.floor(100/segments.length); let rem=100-v*segments.length;
+    segments.forEach((s,i)=>s.pct=v+(i===segments.length-1?rem:0));
+    renderSegs(); updateSumUI();
+  });
+  normalizeBtn.addEventListener('click',()=>{
+    const sum=sumPctVal()||1;
+    segments.forEach(s=> s.pct=Math.round((s.pct/sum)*100));
+    const diff=100-sumPctVal(); if(segments.length>0) segments[segments.length-1].pct+=diff;
+    renderSegs(); updateSumUI();
+  });
+
+  calcBtn.addEventListener('click',()=>recalc());
+  note.addEventListener('input',()=>render(true));
+  totalMin.addEventListener('input',()=>{});
+
+  window.addEventListener('keydown',(e)=>{
+    const tag=(e.target||{}).tagName||'';
+    if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return;
+    if(e.code==='Space'){ e.preventDefault(); startPause(); }
+    const k=e.key.toLowerCase();
+    if(k==='n') next(true);
+    if(k==='p') prev();
+  });
+
+  // Boot
+  segments=[
+    {label:'A', pct:10, seconds:0},
+    {label:'B', pct:20, seconds:0},
+    {label:'C', pct:30, seconds:0},
+    {label:'D', pct:40, seconds:0},
+  ];
+  renderSegs(); updateSumUI(); recalc();
+})();
+</script>
+</body>
+</html>
